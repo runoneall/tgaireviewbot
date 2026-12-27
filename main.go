@@ -14,21 +14,49 @@ import (
 )
 
 var (
-	env_bot_token          = os.Getenv("bot_token")
-	env_ignore_char_length = os.Getenv("ignore_char_length")
+	bot_token          string
+	ignore_char_length int
+	dev_mode           bool
 )
 
 func main() {
-	if _, err := strconv.Atoi(env_ignore_char_length); err != nil {
-		log.Fatalln(err)
+	defer func() {
+		if err := recover(); err != nil {
+			log.Fatal(err)
+		}
+	}()
+
+	readenv()
+	startbot()
+}
+
+func readenv() {
+	var err error
+
+	env_bot_token := os.Getenv("bot_token")
+	if env_bot_token == "" {
+		panic("bot_token required")
 	}
 
+	bot_token = env_bot_token
+
+	env_ignore_char_length := os.Getenv("ignore_char_length")
+	ignore_char_length, err = strconv.Atoi(env_ignore_char_length)
+	if err != nil {
+		panic(err)
+	}
+
+	env_dev_mode := os.Getenv("dev_mode")
+	dev_mode = env_dev_mode != ""
+}
+
+func startbot() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 
-	b, err := bot.New(env_bot_token, bot.WithDefaultHandler(handler))
+	b, err := bot.New(bot_token, bot.WithDefaultHandler(handler))
 	if err != nil {
-		log.Fatalln(err)
+		panic(err)
 	}
 
 	b.Start(ctx)
@@ -48,15 +76,17 @@ func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
 		}
 	}
 
-	ignore_char_length, _ := strconv.Atoi(env_ignore_char_length)
+	chat := message.Chat
+
+	if !dev_mode {
+		if chat.Type != models.ChatTypeGroup && chat.Type != models.ChatTypeSupergroup {
+			return
+		}
+	}
+
 	if len(message.Text) <= ignore_char_length {
 		return
 	}
 
-	chat := message.Chat
-	if chat.Type != models.ChatTypeGroup && chat.Type != models.ChatTypeSupergroup {
-		return
-	}
-
-	fmt.Println(chat.Type, chat.ID, message.Text)
+	fmt.Println(chat.Type, chat.ID, message.ID, message.Text)
 }
