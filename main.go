@@ -12,6 +12,7 @@ import (
 	"sync"
 	"text/template"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -178,7 +179,7 @@ func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
 		}
 	}
 
-	if len(message.Text) <= ignore_char_length {
+	if utf8.RuneCountInString(message.Text) <= ignore_char_length {
 		return
 	}
 
@@ -213,6 +214,6 @@ func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
 			break
 		}
 
-		fmt.Println(message.Text, "->", resp.Text)
+		fmt.Println(message.Text, "->", resp.OutputText())
 	}
 }
