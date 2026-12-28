@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -17,6 +18,10 @@ var (
 	bot_token          string
 	ignore_char_length int
 	dev_mode           bool
+	max_thread         int
+
+	verifypool chan func()
+	commitpool chan func()
 )
 
 func main() {
@@ -27,6 +32,8 @@ func main() {
 	}()
 
 	readenv()
+	go verifier()
+	go commiter()
 	startbot()
 }
 
@@ -48,6 +55,38 @@ func readenv() {
 
 	env_dev_mode := os.Getenv("dev_mode")
 	dev_mode = env_dev_mode != ""
+
+	env_max_thread := os.Getenv("max_thread")
+	max_thread, err = strconv.Atoi(env_max_thread)
+	if err != nil {
+		panic(err)
+	}
+
+	verifypool = make(chan func(), max_thread)
+	commitpool = make(chan func(), max_thread)
+}
+
+func verifier() {
+	var wg sync.WaitGroup
+	wg.Add(max_thread)
+
+	for range max_thread {
+		go func() {
+			defer wg.Done()
+
+			for f := range verifypool {
+				f()
+			}
+		}()
+	}
+
+	wg.Wait()
+}
+
+func commiter() {
+	for f := range commitpool {
+		f()
+	}
 }
 
 func startbot() {
