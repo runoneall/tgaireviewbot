@@ -12,6 +12,8 @@ import (
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 	_ "github.com/joho/godotenv/autoload"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
 )
 
 var (
@@ -19,9 +21,13 @@ var (
 	ignore_char_length int
 	dev_mode           bool
 	max_thread         int
+	openai_baseurl     string
+	openai_apikey      string
+	ai_model           string
 
 	verifypool chan func()
 	commitpool chan func()
+	aiclient   openai.Client
 )
 
 func main() {
@@ -64,6 +70,32 @@ func readenv() {
 
 	verifypool = make(chan func(), max_thread)
 	commitpool = make(chan func(), max_thread)
+
+	env_openai_baseurl := os.Getenv("openai_baseurl")
+	if env_openai_baseurl == "" {
+		panic("openai_baseurl required")
+	}
+
+	openai_baseurl = env_openai_baseurl
+
+	env_openai_apikey := os.Getenv("openai_apikey")
+	if env_openai_apikey == "" {
+		panic("openai_apikey required")
+	}
+
+	openai_apikey = env_openai_apikey
+
+	env_ai_model := os.Getenv("ai_model")
+	if env_ai_model == "" {
+		panic("ai_model required")
+	}
+
+	ai_model = env_ai_model
+
+	aiclient = openai.NewClient(
+		option.WithBaseURL(openai_baseurl),
+		option.WithAPIKey(openai_apikey),
+	)
 }
 
 func verifier() {
