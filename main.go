@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"os/signal"
 	"strconv"
@@ -263,7 +264,10 @@ func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
 				cur_violation = 0
 			}
 
-			cur_violation++
+			if cur_violation < math.MaxUint8 {
+				cur_violation++
+			}
+
 			setrecord(sender.ID, cur_violation)
 
 			if cur_violation < uint8(max_violation) {
