@@ -3,13 +3,13 @@
 telegram ai review bot
 
 ```dotenv
-bot_token=
-ignore_char_length=
-dev_mode=
-max_thread=
-openai_baseurl=
-openai_apikey=
-ai_model=
-max_retry=
-max_violation=
+bot_token=<string>
+ignore_char_length=<int>
+dev_mode=<bool>
+max_thread=<int>
+openai_baseurl=<string>
+openai_apikey=<string>
+ai_model=<string>
+max_retry=<int>
+max_violation=<uint8>
 ```
