@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -28,6 +29,20 @@ import (
 //go:embed prompt.md
 var prompt string
 
+//go:embed i18n.json
+var i18njson []byte
+
+type i18nitem struct {
+	BotTokenRequired      string `json:"bot_token_required"`
+	OpenAIBaseURLRequired string `json:"openai_baseurl_required"`
+	OpenAIAPIKeyRequired  string `json:"openai_apikey_required"`
+	AIModelRequired       string `json:"ai_model_required"`
+	UpstreamError         string `json:"upstream_error"`
+	UserViolation         string `json:"user_violation"`
+	UserWillBan           string `json:"user_will_ban"`
+	UserBanned            string `json:"user_banned"`
+}
+
 var (
 	bot_token          string
 	ignore_char_length int
@@ -47,6 +62,7 @@ var (
 	prompttpl  *template.Template
 	recordfile *os.File
 	records    = map[int64]uint8{}
+	i18n       = i18nitem{}
 )
 
 func main() {
@@ -66,9 +82,21 @@ func main() {
 func readenv() {
 	var err error
 
+	var i18ndata map[string]i18nitem
+	if err = json.Unmarshal(i18njson, &i18ndata); err != nil {
+		panic(err)
+	}
+
+	var exist bool
+	env_language := os.Getenv("language")
+	i18n, exist = i18ndata[env_language]
+	if !exist {
+		panic("language not supported")
+	}
+
 	env_bot_token := os.Getenv("bot_token")
 	if env_bot_token == "" {
-		panic("bot_token required")
+		panic(i18n.BotTokenRequired)
 	}
 
 	bot_token = env_bot_token
@@ -93,21 +121,21 @@ func readenv() {
 
 	env_openai_baseurl := os.Getenv("openai_baseurl")
 	if env_openai_baseurl == "" {
-		panic("openai_baseurl required")
+		panic(i18n.OpenAIBaseURLRequired)
 	}
 
 	openai_baseurl = env_openai_baseurl
 
 	env_openai_apikey := os.Getenv("openai_apikey")
 	if env_openai_apikey == "" {
-		panic("openai_apikey required")
+		panic(i18n.OpenAIAPIKeyRequired)
 	}
 
 	openai_apikey = env_openai_apikey
 
 	env_ai_model := os.Getenv("ai_model")
 	if env_ai_model == "" {
-		panic("ai_model required")
+		panic(i18n.AIModelRequired)
 	}
 
 	ai_model = env_ai_model
@@ -241,7 +269,7 @@ func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
 					continue
 				}
 
-				log.Println("upstream error:", err, "(max", max_retry, "retried)")
+				log.Printf(i18n.UpstreamError+"\n", err, max_retry)
 				return
 			}
 
@@ -273,13 +301,13 @@ func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
 			if cur_violation < uint8(max_violation) {
 				b.SendMessage(ctx, &bot.SendMessageParams{
 					ChatID: chat.ID,
-					Text:   fmt.Sprintf("%s violation %d/%d", sender.Username, cur_violation, max_violation),
+					Text:   fmt.Sprintf(i18n.UserViolation, sender.Username, cur_violation, max_violation),
 				})
 
 			} else if cur_violation == uint8(max_violation) {
 				b.SendMessage(ctx, &bot.SendMessageParams{
 					ChatID: chat.ID,
-					Text:   fmt.Sprintf("%s reached the maximum number of violations, next will ban!", sender.Username),
+					Text:   fmt.Sprintf(i18n.UserWillBan, sender.Username),
 				})
 
 			} else {
@@ -292,7 +320,7 @@ func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
 
 				b.SendMessage(ctx, &bot.SendMessageParams{
 					ChatID: chat.ID,
-					Text:   fmt.Sprintf("%s banned!", sender.Username),
+					Text:   fmt.Sprintf(i18n.UserBanned, sender.Username),
 				})
 			}
 		}

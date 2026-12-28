@@ -12,4 +12,5 @@ openai_apikey=<string>
 ai_model=<string>
 max_retry=<int>
 max_violation=<uint8>
+language=<[2]string>
 ```

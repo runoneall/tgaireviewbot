@@ -1,0 +1,22 @@
+{
+  "en": {
+    "bot_token_required": "bot_token is required",
+    "openai_baseurl_required": "openai_baseurl is required",
+    "openai_apikey_required": "openai_apikey is required",
+    "ai_model_required": "ai_model is required",
+    "upstream_error": "upstream request failed: %v (attempts: %d)",
+    "user_violation": "%s, you have violated the group rules (%d/%d).",
+    "user_will_ban": "%s, you have reached the violation limit. Your next violation will result in a ban.",
+    "user_banned": "%s has been banned from the group."
+  },
+  "zh": {
+    "bot_token_required": "请设置环境变量 bot_token",
+    "openai_baseurl_required": "请设置环境变量 openai_baseurl",
+    "openai_apikey_required": "请设置环境变量 openai_apikey",
+    "ai_model_required": "请设置环境变量 ai_model",
+    "upstream_error": "上游请求失败：%v（已尝试 %d 次）",
+    "user_violation": "%s，你的消息违反了群规，累计违规 %d/%d 次。",
+    "user_will_ban": "%s，你的违规次数已达上限，再次违规将被封禁。",
+    "user_banned": "%s 已被本群封禁。"
+  }
+}
