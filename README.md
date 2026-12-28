@@ -11,4 +11,5 @@ openai_baseurl=
 openai_apikey=
 ai_model=
 max_retry=
+max_violation=
 ```

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -34,6 +36,7 @@ var (
 	openai_apikey      string
 	ai_model           string
 	max_retry          int
+	max_violation      int
 )
 
 var (
@@ -41,6 +44,8 @@ var (
 	commitpool chan func()
 	aiclient   openai.Client
 	prompttpl  *template.Template
+	recordfile *os.File
+	records    = map[int64]uint8{}
 )
 
 func main() {
@@ -51,6 +56,7 @@ func main() {
 	}()
 
 	readenv()
+	defer recordfile.Close()
 	go verifier()
 	go commiter()
 	startbot()
@@ -120,6 +126,28 @@ func readenv() {
 	if err != nil {
 		panic(err)
 	}
+
+	recordfile, err = os.OpenFile("records", os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		panic(err)
+	}
+
+	for {
+		buf := make([]byte, 9)
+		if _, err := io.ReadFull(recordfile, buf); err != nil {
+			break
+		}
+
+		key := int64(binary.LittleEndian.Uint64(buf[:8]))
+		value := buf[8]
+		records[key] = value
+	}
+
+	env_max_violation := os.Getenv("max_violation")
+	max_violation, err = strconv.Atoi(env_max_violation)
+	if err != nil {
+		panic(err)
+	}
 }
 
 func verifier() {
@@ -171,6 +199,11 @@ func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
 		}
 	}
 
+	sender := message.From
+	if sender == nil {
+		return
+	}
+
 	chat := message.Chat
 
 	if !dev_mode {
@@ -214,6 +247,74 @@ func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
 			break
 		}
 
-		fmt.Println(message.Text, "->", resp.OutputText())
+		if resp.OutputText() == "NO" {
+			return
+		}
+
+		commitpool <- func() {
+			b.DeleteMessage(ctx, &bot.DeleteMessageParams{
+				ChatID:    chat.ID,
+				MessageID: message.ID,
+			})
+
+			cur_violation, exist := getrecord(sender.ID)
+			if !exist {
+				setrecord(sender.ID, 0)
+				cur_violation = 0
+			}
+
+			cur_violation++
+			setrecord(sender.ID, cur_violation)
+
+			if cur_violation < uint8(max_violation) {
+				b.SendMessage(ctx, &bot.SendMessageParams{
+					ChatID: chat.ID,
+					Text:   fmt.Sprintf("%s violation %d/%d", sender.Username, cur_violation, max_violation),
+				})
+
+			} else if cur_violation == uint8(max_violation) {
+				b.SendMessage(ctx, &bot.SendMessageParams{
+					ChatID: chat.ID,
+					Text:   fmt.Sprintf("%s reached the maximum number of violations, next will ban!", sender.Username),
+				})
+
+			} else {
+				if !dev_mode {
+					b.BanChatMember(ctx, &bot.BanChatMemberParams{
+						ChatID: chat.ID,
+						UserID: sender.ID,
+					})
+				}
+
+				b.SendMessage(ctx, &bot.SendMessageParams{
+					ChatID: chat.ID,
+					Text:   fmt.Sprintf("%s banned!", sender.Username),
+				})
+			}
+		}
 	}
+}
+
+func getrecord(key int64) (uint8, bool) {
+	value, exist := records[key]
+	return value, exist
+}
+
+func setrecord(key int64, value uint8) error {
+	records[key] = value
+
+	recordfile.Seek(0, io.SeekStart)
+	recordfile.Truncate(0)
+
+	for k, v := range records {
+		buf := make([]byte, 9)
+
+		binary.LittleEndian.PutUint64(buf[:8], uint64(k))
+		buf[8] = v
+		if _, err := recordfile.Write(buf); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
