@@ -10,4 +10,5 @@ max_thread=
 openai_baseurl=
 openai_apikey=
 ai_model=
+max_retry=
 ```

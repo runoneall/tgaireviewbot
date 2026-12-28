@@ -1,20 +1,28 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	_ "embed"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
 	"strconv"
 	"sync"
+	"text/template"
+	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 	_ "github.com/joho/godotenv/autoload"
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/option"
+	"github.com/openai/openai-go/v4/responses"
 )
+
+//go:embed prompt.md
+var prompt string
 
 var (
 	bot_token          string
@@ -24,10 +32,14 @@ var (
 	openai_baseurl     string
 	openai_apikey      string
 	ai_model           string
+	max_retry          int
+)
 
+var (
 	verifypool chan func()
 	commitpool chan func()
 	aiclient   openai.Client
+	prompttpl  *template.Template
 )
 
 func main() {
@@ -96,6 +108,17 @@ func readenv() {
 		option.WithBaseURL(openai_baseurl),
 		option.WithAPIKey(openai_apikey),
 	)
+
+	env_max_retry := os.Getenv("max_retry")
+	max_retry, err = strconv.Atoi(env_max_retry)
+	if err != nil {
+		panic(err)
+	}
+
+	prompttpl, err = template.New("prompt").Parse(prompt)
+	if err != nil {
+		panic(err)
+	}
 }
 
 func verifier() {
@@ -159,5 +182,37 @@ func handler(ctx context.Context, b *bot.Bot, update *models.Update) {
 		return
 	}
 
-	fmt.Println(chat.Type, chat.ID, message.ID, message.Text)
+	verifypool <- func() {
+		var buf bytes.Buffer
+		prompttpl.Execute(&buf, map[string]string{
+			"MESSAGE": message.Text,
+		})
+
+		var resp *responses.Response
+		for i := range max_retry {
+			i++
+			var err error
+
+			resp, err = aiclient.Responses.New(ctx, responses.ResponseNewParams{
+				Model: ai_model,
+				Input: responses.ResponseNewParamsInputUnion{
+					OfString: openai.String(buf.String()),
+				},
+			})
+
+			if err != nil {
+				if i < max_retry {
+					time.Sleep(time.Duration(i) * time.Second)
+					continue
+				}
+
+				log.Println("upstream error:", err, "(max", max_retry, "retried)")
+				return
+			}
+
+			break
+		}
+
+		fmt.Println(message.Text, "->", resp.Text)
+	}
 }
